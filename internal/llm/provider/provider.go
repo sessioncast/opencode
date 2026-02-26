@@ -64,11 +64,12 @@ type providerClientOptions struct {
 	maxTokens     int64
 	systemMessage string
 
-	anthropicOptions []AnthropicOption
-	openaiOptions    []OpenAIOption
-	geminiOptions    []GeminiOption
-	bedrockOptions   []BedrockOption
-	copilotOptions   []CopilotOption
+	anthropicOptions   []AnthropicOption
+	openaiOptions      []OpenAIOption
+	geminiOptions      []GeminiOption
+	bedrockOptions     []BedrockOption
+	copilotOptions     []CopilotOption
+	sessioncastOptions []SessionCastOption
 }
 
 type ProviderClientOption func(*providerClientOptions)
@@ -160,6 +161,11 @@ func NewProvider(providerName models.ModelProvider, opts ...ProviderClientOption
 			options: clientOptions,
 			client:  newOpenAIClient(clientOptions),
 		}, nil
+	case models.ProviderSessionCast:
+		return &baseProvider[SessionCastClient]{
+			options: clientOptions,
+			client:  newSessionCastClient(clientOptions),
+		}, nil
 	case models.ProviderMock:
 		// TODO: implement mock client for test
 		panic("not implemented")
@@ -243,5 +249,11 @@ func WithBedrockOptions(bedrockOptions ...BedrockOption) ProviderClientOption {
 func WithCopilotOptions(copilotOptions ...CopilotOption) ProviderClientOption {
 	return func(options *providerClientOptions) {
 		options.copilotOptions = copilotOptions
+	}
+}
+
+func WithSessionCastOptions(sessioncastOptions ...SessionCastOption) ProviderClientOption {
+	return func(options *providerClientOptions) {
+		options.sessioncastOptions = sessioncastOptions
 	}
 }

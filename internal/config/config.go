@@ -284,6 +284,16 @@ func setProviderDefaults() {
 		}
 	}
 
+	// SessionCast configuration (highest priority — no API key needed)
+	if os.Getenv("SESSIONCAST_RELAY_URL") != "" && os.Getenv("SESSIONCAST_TOKEN") != "" {
+		viper.SetDefault("providers.sessioncast.apiKey", "sessioncast-relay")
+		viper.SetDefault("agents.coder.model", models.SessionCastDefault)
+		viper.SetDefault("agents.summarizer.model", models.SessionCastDefault)
+		viper.SetDefault("agents.task.model", models.SessionCastDefault)
+		viper.SetDefault("agents.title.model", models.SessionCastDefault)
+		return
+	}
+
 	// Use this order to set the default models
 	// 1. Copilot
 	// 2. Anthropic
@@ -620,7 +630,7 @@ func Validate() error {
 
 	// Validate providers
 	for provider, providerCfg := range cfg.Providers {
-		if providerCfg.APIKey == "" && !providerCfg.Disabled {
+		if providerCfg.APIKey == "" && !providerCfg.Disabled && provider != models.ProviderSessionCast {
 			fmt.Printf("provider has no API key, marking as disabled %s", provider)
 			logging.Warn("provider has no API key, marking as disabled", "provider", provider)
 			providerCfg.Disabled = true
@@ -643,6 +653,11 @@ func Validate() error {
 // getProviderAPIKey gets the API key for a provider from environment variables
 func getProviderAPIKey(provider models.ModelProvider) string {
 	switch provider {
+	case models.ProviderSessionCast:
+		if os.Getenv("SESSIONCAST_RELAY_URL") != "" && os.Getenv("SESSIONCAST_TOKEN") != "" {
+			return "sessioncast-relay"
+		}
+		return ""
 	case models.ProviderAnthropic:
 		return os.Getenv("ANTHROPIC_API_KEY")
 	case models.ProviderOpenAI:
@@ -669,6 +684,19 @@ func getProviderAPIKey(provider models.ModelProvider) string {
 
 // setDefaultModelForAgent sets a default model for an agent based on available providers
 func setDefaultModelForAgent(agent AgentName) bool {
+	// SessionCast (no API key needed)
+	if os.Getenv("SESSIONCAST_RELAY_URL") != "" && os.Getenv("SESSIONCAST_TOKEN") != "" {
+		maxTokens := int64(8192)
+		if agent == AgentTitle {
+			maxTokens = 80
+		}
+		cfg.Agents[agent] = Agent{
+			Model:     models.SessionCastDefault,
+			MaxTokens: maxTokens,
+		}
+		return true
+	}
+
 	if hasCopilotCredentials() {
 		maxTokens := int64(5000)
 		if agent == AgentTitle {
