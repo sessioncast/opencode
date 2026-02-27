@@ -13,6 +13,7 @@ import (
 	"github.com/opencode-ai/opencode/internal/llm/models"
 	"github.com/opencode-ai/opencode/internal/logging"
 	"github.com/spf13/viper"
+	"gopkg.in/yaml.v3"
 )
 
 // MCPType defines the type of MCP (Model Control Protocol) server.
@@ -285,7 +286,24 @@ func setProviderDefaults() {
 	}
 
 	// SessionCast configuration (highest priority — no API key needed)
-	if os.Getenv("SESSIONCAST_RELAY_URL") != "" && os.Getenv("SESSIONCAST_TOKEN") != "" {
+	// 1. Environment variables (explicit override)
+	// 2. ~/.sessioncast.yml (from `sessioncast login`)
+	scRelay := os.Getenv("SESSIONCAST_RELAY_URL")
+	scToken := os.Getenv("SESSIONCAST_TOKEN")
+	if scRelay == "" || scToken == "" {
+		if cfg, err := loadSessionCastConfig(); err == nil {
+			if scRelay == "" {
+				scRelay = cfg.Relay
+			}
+			if scToken == "" {
+				scToken = cfg.Token
+			}
+		}
+	}
+	if scRelay != "" && scToken != "" {
+		// Make relay/token available to the provider via environment
+		os.Setenv("SESSIONCAST_RELAY_URL", scRelay)
+		os.Setenv("SESSIONCAST_TOKEN", scToken)
 		viper.SetDefault("providers.sessioncast.apiKey", "sessioncast-relay")
 		viper.SetDefault("agents.coder.model", models.SessionCastDefault)
 		viper.SetDefault("agents.summarizer.model", models.SessionCastDefault)
@@ -1005,4 +1023,30 @@ func LoadGitHubToken() (string, error) {
 	}
 
 	return "", fmt.Errorf("GitHub token not found in standard locations")
+}
+
+// sessionCastYAML maps the fields we need from ~/.sessioncast.yml.
+type sessionCastYAML struct {
+	Relay string `yaml:"relay"`
+	Token string `yaml:"token"`
+}
+
+// loadSessionCastConfig reads ~/.sessioncast.yml created by `sessioncast login`.
+func loadSessionCastConfig() (*sessionCastYAML, error) {
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return nil, err
+	}
+	data, err := os.ReadFile(filepath.Join(home, ".sessioncast.yml"))
+	if err != nil {
+		return nil, err
+	}
+	var cfg sessionCastYAML
+	if err := yaml.Unmarshal(data, &cfg); err != nil {
+		return nil, err
+	}
+	if cfg.Relay == "" || cfg.Token == "" {
+		return nil, fmt.Errorf("sessioncast config missing relay or token")
+	}
+	return &cfg, nil
 }
